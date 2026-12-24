@@ -1,0 +1,5 @@
+[toolchain]
+# Stable
+channel = "1.99.1"
+components = ["cargo", "clippy", "rustc", "rustfmt", "rust-docs"]
+profile = "minimal"

@@ -1,0 +1,30 @@
+[package]
+name = "orlog"
+version = "0.1.0"
+description = "A segmented write-ahead log of framed byte records, with strict recovery."
+license = "Apache-2.0"
+authors = ["DuanTranHuy"]
+edition = "2021"
+rust-version = "1.91"
+repository = "https://github.com/DuanTranHuy/orlog"
+readme = "README.md"
+documentation = "https://docs.rs/orlog"
+keywords = ["wal", "write-ahead-log", "log", "durability", "storage"]
+categories = ["database-implementations", "filesystem"]
+include = ["/src", "/tests", "/examples", "/docs", "/README.md", "/LICENSE", "/CHANGELOG.md"]
+
+[features]
+# Tests only: every fsync reports to `disk_model`, which can fail one or cut the power.
+disk-model = []
+
+[dependencies]
+crc32fast = "1.5"
+thiserror = "2.0"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# `fallocate`, for `WalOptions::preallocate`.
+rustix = { version = "1.0.8", default-features = false, features = ["fs", "std"] }
+
+[dev-dependencies]
+proptest = "1.5"
+tempfile = "3.21"

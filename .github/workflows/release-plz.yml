@@ -1,0 +1,81 @@
+# Each push to `main` updates a release PR with the next versions and changelogs.
+# Merging that PR publishes the crate to crates.io and tags it. Edit it only right before
+# merging: the next push to `main` replaces it.
+#
+# GitHub holds ci back on a PR that a workflow opened. "Approve workflows to run", on the PR,
+# starts it.
+#
+# crates.io trusts this workflow by its file name (Trusted Publishing), so there is no token to
+# keep. Renaming the file stops publishing until the new name is set on the crate.
+name: release-plz
+
+on:
+  push:
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  # release-plz takes every PR whose branch starts with `release-plz-` for its own, even one from a
+  # fork. Merging such a PR would publish a stranger's code, so stop as soon as there is one.
+  guard:
+    if: github.repository == 'DuanTranHuy/orlog'
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: read
+    steps:
+      - name: Look for release PRs from a fork
+        run: |
+          merged=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" --jq "$FROM_A_FORK")
+          open=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls?state=open&per_page=100" --jq "$FROM_A_FORK")
+          if [ -n "$merged$open" ]; then
+            echo "::error::Not from release-plz. If open, close it. If merged, revert it:" $merged $open
+            exit 1
+          fi
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          FROM_A_FORK: >-
+            .[] | select((.head.ref | startswith("release-plz-"))
+            and .head.repo.full_name != env.GITHUB_REPOSITORY) | .html_url
+
+  release:
+    needs: guard
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # push the tags
+      pull-requests: read # see whether the last commit came from a release PR
+      id-token: write # get a short-lived crates.io token
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install the pinned toolchain
+        run: rustup toolchain install
+      - uses: release-plz/action@9e6a522cd311cdbedafbbb111a9aa82d2f97f90b # v0.5.149
+        with:
+          command: release
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  release-pr:
+    needs: guard
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # push the PR's branch
+      pull-requests: write # open the PR
+    concurrency:
+      group: release-pr
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install the pinned toolchain
+        run: rustup toolchain install
+      - uses: release-plz/action@9e6a522cd311cdbedafbbb111a9aa82d2f97f90b # v0.5.149
+        with:
+          command: release-pr
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
